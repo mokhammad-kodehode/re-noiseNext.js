@@ -116,6 +116,7 @@ export const ru: Strings = {
     'forest-walk': { name: 'Прогулка в лесу', description: 'Пение птиц над ручьём' },
     'city-rain': { name: 'Дождь в городе', description: 'Мокрые улицы и далёкий шум машин' },
     'campfire-stars': { name: 'Под звёздами', description: 'Костёр, сверчки и сова' },
+    'tent-storm': { name: 'Палатка в грозу', description: 'Ливень и гром снаружи, а внутри сухо' },
   },
   shared: {
     title: 'Микс по ссылке',

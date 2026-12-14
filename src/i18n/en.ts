@@ -106,6 +106,7 @@ export const en = {
     'forest-walk': { name: 'Forest walk', description: 'Birdsong over a running stream' },
     'city-rain': { name: 'City rain', description: 'Wet streets, distant traffic' },
     'campfire-stars': { name: 'Under the stars', description: 'Campfire, crickets and an owl' },
+    'tent-storm': { name: 'Tent in a storm', description: 'Downpour and thunder, dry inside' },
   } satisfies Record<PresetId, { name: string; description: string }>,
   shared: {
     title: 'Shared mix',

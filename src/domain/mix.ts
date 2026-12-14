@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
+import { DEFAULT_SPACE, isSceneId, type SpaceState } from './scenes';
 import { isSoundId, type SoundId } from './sounds';
+import { normalizePlacement, placementOf, samePlacement, type Placement } from './space';
 
 /** How many sounds can play at once. Keeps CPU, memory and the share link in check. */
 export const MAX_LAYERS = 10;
@@ -11,12 +13,15 @@ export type MixLayer = {
   readonly soundId: SoundId;
   /** 0..1, as the user set it. Loudness curves are applied by the audio engine. */
   readonly volume: number;
+  /** Where the user put the sound in 3D. Absent: the sound's default place. */
+  readonly placement?: Placement;
 };
 
 export type SavedMix = {
   readonly id: string;
   readonly name: string;
   readonly layers: readonly MixLayer[];
+  readonly space: SpaceState;
   readonly createdAt: number;
 };
 
@@ -35,7 +40,11 @@ export function normalizeMixName(raw: string): string {
     .trim();
 }
 
-type LayerInput = { readonly soundId: string; readonly volume: number };
+type LayerInput = {
+  readonly soundId: string;
+  readonly volume: number;
+  readonly placement?: Placement | undefined;
+};
 
 /**
  * Makes untrusted layers safe to play: unknown sounds are dropped (a newer app version may have
@@ -49,13 +58,17 @@ export function normalizeLayers(input: Iterable<LayerInput>): {
   const layers: MixLayer[] = [];
   const seen = new Set<string>();
   let skipped = 0;
-  for (const { soundId, volume } of input) {
+  for (const { soundId, volume, placement } of input) {
     if (!isSoundId(soundId) || seen.has(soundId) || layers.length >= MAX_LAYERS) {
       skipped++;
       continue;
     }
     seen.add(soundId);
-    layers.push({ soundId, volume: clampVolume(volume) });
+    layers.push(
+      placement
+        ? { soundId, volume: clampVolume(volume), placement: normalizePlacement(placement) }
+        : { soundId, volume: clampVolume(volume) },
+    );
   }
   return { layers, skipped };
 }
@@ -63,19 +76,41 @@ export function normalizeLayers(input: Iterable<LayerInput>): {
 export function sameLayers(a: readonly MixLayer[], b: readonly MixLayer[]): boolean {
   return (
     a.length === b.length &&
-    a.every(
-      (layer, i) =>
-        layer.soundId === b[i]?.soundId && Math.abs(layer.volume - (b[i]?.volume ?? -1)) < 0.005,
-    )
+    a.every((layer, i) => {
+      const other = b[i];
+      return (
+        other !== undefined &&
+        layer.soundId === other.soundId &&
+        Math.abs(layer.volume - other.volume) < 0.005 &&
+        samePlacement(placementOf(layer), placementOf(other))
+      );
+    })
   );
 }
 
-const storedLayerSchema = z.object({ soundId: z.string(), volume: z.number() });
+const storedPlacementSchema = z.object({ azimuth: z.number(), distance: z.number() });
+
+const storedLayerSchema = z.object({
+  soundId: z.string(),
+  volume: z.number(),
+  placement: storedPlacementSchema.optional().catch(undefined),
+});
+
+const storedSpaceSchema = z.object({ scene: z.string(), inside: z.boolean() });
+
+/** Reads a stored or shared scene; anything unknown (e.g. from a newer version) means the default. */
+export function parseSpace(value: unknown): SpaceState {
+  const parsed = storedSpaceSchema.safeParse(value);
+  if (!parsed.success || !isSceneId(parsed.data.scene)) return DEFAULT_SPACE;
+  return { scene: parsed.data.scene, inside: parsed.data.inside };
+}
 
 const storedMixSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
   layers: z.array(storedLayerSchema),
+  // Saved before 3D existed: no scene.
+  space: z.unknown().optional(),
   createdAt: z.number(),
 });
 
@@ -86,7 +121,13 @@ export function parseStoredMix(value: unknown): SavedMix | null {
   const { layers } = normalizeLayers(parsed.data.layers);
   const name = normalizeMixName(parsed.data.name);
   if (layers.length === 0 || name === '') return null;
-  return { id: parsed.data.id, name, layers, createdAt: parsed.data.createdAt };
+  return {
+    id: parsed.data.id,
+    name,
+    layers,
+    space: parseSpace(parsed.data.space),
+    createdAt: parsed.data.createdAt,
+  };
 }
 
 let counter = 0;

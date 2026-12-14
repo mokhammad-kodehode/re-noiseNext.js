@@ -23,14 +23,15 @@ export default function NowPlayingSheet() {
   const layers = useEngine((state) => state.layers);
   const origin = useEngine((state) => state.origin);
   const masterVolume = useEngine((state) => state.masterVolume);
+  const mixSpace = useEngine((state) => state.space);
   const [name, setName] = useState(origin?.kind === 'saved' ? '' : (origin?.name ?? ''));
   const [savedName, setSavedName] = useState<string | null>(null);
 
-  const edited = isEdited({ layers, origin });
+  const edited = useEngine(isEdited);
   const canSave = normalizeMixName(name) !== '' && layers.length > 0;
 
   const save = () => {
-    const mix = useLibrary.getState().save(name, layers);
+    const mix = useLibrary.getState().save(name, layers, mixSpace);
     if (!mix) return;
     engine.setOrigin({ kind: 'saved', id: mix.id, name: mix.name });
     setSavedName(mix.name);
@@ -142,7 +143,7 @@ export default function NowPlayingSheet() {
         <Button
           label={t.nowPlaying.share}
           icon="share-variant"
-          onPress={() => shareMix(layers, origin?.name ?? null)}
+          onPress={() => shareMix(layers, mixSpace, origin?.name ?? null)}
           style={styles.flex}
         />
         <Button

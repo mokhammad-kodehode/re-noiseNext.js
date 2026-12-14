@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
+import { roomFor, voiceAcoustics, type VoiceAcoustics } from '@/domain/acoustics';
 import {
   clampVolume,
   DEFAULT_LAYER_VOLUME,
@@ -7,17 +8,20 @@ import {
   normalizeLayers,
   type MixLayer,
 } from '@/domain/mix';
-import type { SoundId } from '@/domain/sounds';
+import { DEFAULT_SPACE, type Room, type SpaceState } from '@/domain/scenes';
+import { getSound, type SoundId } from '@/domain/sounds';
+import { normalizePlacement, placementOf, type Placement } from '@/domain/space';
 import { fadeOutDuration } from '@/domain/timer';
 
-import type { AudioBackend, NowPlayingInfo, PlayerHandle } from './types';
+import type { AudioBackend, NowPlayingInfo, TransportRequest, VoiceHandle } from './types';
 
-/** Where the current layers came from. Kept while the user tweaks them. */
+/** Where the current mix came from. Kept while the user tweaks it. */
 export type MixOrigin = {
   readonly kind: 'saved' | 'preset' | 'shared';
   readonly id: string | null;
   readonly name: string;
   readonly layers: readonly MixLayer[];
+  readonly space: SpaceState;
 };
 
 export type SleepTimer = {
@@ -29,6 +33,8 @@ export type SleepTimer = {
 export type EngineState = {
   readonly layers: readonly MixLayer[];
   readonly masterVolume: number;
+  /** The scene and whether the listener is inside its walls. */
+  readonly space: SpaceState;
   readonly isPlaying: boolean;
   readonly origin: MixOrigin | null;
   readonly timer: SleepTimer | null;
@@ -50,6 +56,10 @@ export const FADE = {
   remove: 600,
   mixSwap: 1200,
   clear: 300,
+  /** Dragging a sound around: short enough to follow the finger. */
+  move: 80,
+  /** Changing scene or stepping in/out: the walls close in gently. */
+  space: 900,
 } as const;
 
 const TICK_MS = 40;
@@ -63,16 +73,13 @@ export function loudness(position: number): number {
 type Voice = {
   readonly id: number;
   readonly soundId: SoundId;
-  readonly handle: PlayerHandle;
+  readonly handle: VoiceHandle;
   /** Per-voice fade multiplier, 0..1. */
   fade: number;
   /** Set when the layer was removed: the voice fades out and is released. */
   dying: boolean;
   /** The user volume frozen when the voice started dying. */
   frozenVolume: number;
-  /** Last playing state the platform reported, to react to transitions only. */
-  reportedPlaying: boolean;
-  unsubscribe: () => void;
 };
 
 type Ramp = {
@@ -87,22 +94,21 @@ type Ramp = {
 const INITIAL_STATE: EngineState = {
   layers: [],
   masterVolume: 1,
+  space: DEFAULT_SPACE,
   isPlaying: false,
   origin: null,
   timer: null,
 };
 
 /**
- * Plays a mix of looping sounds. Framework-free: React subscribes to `store`.
+ * Plays a mix of looping sounds placed around the listener. Framework-free: React subscribes to
+ * `store`.
  *
- * Model: `state.layers` is the source of truth. Voices (platform players) are created lazily when
- * something has to sound, and reconciled to the layers. Effective gain of a voice is
+ * Model: `state.layers` is the source of truth. Voices are created lazily when something has to
+ * sound, and reconciled to the layers. A voice's level is
  * loudness(layer × master) × voiceFade × globalFade, so the master volume scales a mix instead of
- * overwriting it, and every start/stop is a short fade instead of a click.
- *
- * The first layer's voice is the "leader": it owns the lock-screen controls. Those controls act on
- * that single native player, so the engine watches the leader and mirrors any play/pause it did not
- * ask for (lock screen, headphones, a phone call) onto the whole mix.
+ * overwriting it, and every start/stop is a short fade instead of a click. Where it is heard
+ * (pan, distance, walls, echo) comes from `voiceAcoustics` and is rendered by the backend.
  */
 export class MixEngine {
   readonly store: StoreApi<EngineState>;
@@ -112,21 +118,30 @@ export class MixEngine {
   private voices: Voice[] = [];
   private nextVoiceId = 1;
   private globalFade = 0;
-  private leader: Voice | null = null;
+  private room: Room | null = null;
   private ramps = new Map<string, Ramp>();
   private ticker: ReturnType<typeof setInterval> | null = null;
   private timerFadeHandle: ReturnType<typeof setTimeout> | null = null;
   private timerEndHandle: ReturnType<typeof setTimeout> | null = null;
   private timerFading = false;
+  private readonly unsubscribeTransport: () => void;
 
   constructor({ backend, describe }: EngineOptions) {
     this.backend = backend;
     this.describe = describe;
     this.store = createStore<EngineState>(() => INITIAL_STATE);
+    this.unsubscribeTransport = backend.onTransportRequest((request) =>
+      this.onTransportRequest(request),
+    );
   }
 
   get state(): EngineState {
     return this.store.getState();
+  }
+
+  /** Whether the platform renders 3D. Screens use it to explain what the user will hear. */
+  get spatial(): boolean {
+    return this.backend.spatial;
   }
 
   // --- layers ------------------------------------------------------------------------------
@@ -147,9 +162,8 @@ export class MixEngine {
 
     if (this.state.isPlaying) {
       const voice = this.spawnVoice(soundId, 0);
-      voice.handle.play();
       this.rampVoice(voice, 1, FADE.add);
-      this.syncLeader();
+      this.syncNowPlaying();
     } else {
       this.play();
     }
@@ -160,43 +174,67 @@ export class MixEngine {
     if (!this.hasLayer(soundId)) return;
     const removed = this.state.layers.find((layer) => layer.soundId === soundId);
     const layers = this.state.layers.filter((layer) => layer.soundId !== soundId);
+    const fadeMs = this.state.isPlaying ? FADE.remove : 0;
     const voice = this.liveVoice(soundId);
-    if (voice) this.killVoice(voice, removed?.volume ?? 0, this.state.isPlaying ? FADE.remove : 0);
+    if (voice) this.killVoice(voice, removed?.volume ?? 0, fadeMs);
 
     if (layers.length === 0) {
       this.cancelTimer();
       this.setState({ layers, isPlaying: false, origin: null });
+      this.stopOutput(fadeMs);
     } else {
       this.setState({ layers });
     }
-    this.syncLeader();
+    this.syncNowPlaying();
   }
 
   setLayerVolume(soundId: SoundId, volume: number): void {
     if (!this.hasLayer(soundId)) return;
     const value = clampVolume(volume);
-    this.setState({
-      layers: this.state.layers.map((layer) =>
-        layer.soundId === soundId ? { ...layer, volume: value } : layer,
-      ),
-    });
+    this.updateLayer(soundId, (layer) => ({ ...layer, volume: value }));
     const voice = this.liveVoice(soundId);
-    if (voice) this.applyVoice(voice);
+    if (voice) this.applyGain(voice);
+  }
+
+  /** Moves a sound around the listener. */
+  setLayerPlacement(soundId: SoundId, placement: Placement): void {
+    if (!this.hasLayer(soundId)) return;
+    const value = normalizePlacement(placement);
+    this.updateLayer(soundId, (layer) => ({ ...layer, placement: value }));
+    const voice = this.liveVoice(soundId);
+    if (voice) voice.handle.setAcoustics(this.acousticsOf(soundId), FADE.move);
+  }
+
+  /** Puts every sound back where it sits by default. */
+  resetPlacements(): void {
+    this.setState({
+      layers: this.state.layers.map(({ soundId, volume }) => ({ soundId, volume })),
+    });
+    this.applyAcoustics(FADE.space);
   }
 
   setMasterVolume(volume: number): void {
     this.setState({ masterVolume: clampVolume(volume) });
-    this.applyAll();
+    this.applyAllGains();
+  }
+
+  /** Changes the scene and/or which side of its walls the listener is on. */
+  setSpace(patch: Partial<SpaceState>): void {
+    const space = { ...this.state.space, ...patch };
+    if (space.scene === this.state.space.scene && space.inside === this.state.space.inside) return;
+    this.setState({ space });
+    this.applyRoom(FADE.space);
+    this.applyAcoustics(FADE.space);
   }
 
   /**
    * Replaces the mix. While playing, the old and new mixes crossfade; otherwise the new mix starts
-   * if `autoplay` is set.
+   * if `autoplay` is set. A mix without a scene keeps the current one.
    */
   loadMix(
     layers: readonly MixLayer[],
-    origin: MixOrigin | null,
-    { autoplay = true }: { autoplay?: boolean } = {},
+    origin: Omit<MixOrigin, 'layers' | 'space'> | null,
+    { autoplay = true, space }: { autoplay?: boolean; space?: SpaceState } = {},
   ): void {
     const next = normalizeLayers(layers).layers;
     const wasPlaying = this.state.isPlaying;
@@ -204,48 +242,59 @@ export class MixEngine {
     for (const voice of this.voices.filter((v) => !v.dying)) {
       this.killVoice(voice, this.layerVolume(voice.soundId), fadeOut);
     }
-    this.setState({ layers: next, origin: origin && { ...origin, layers: next } });
+    const nextSpace = space ?? this.state.space;
+    this.setState({
+      layers: next,
+      space: nextSpace,
+      origin: origin && { ...origin, layers: next, space: nextSpace },
+    });
+    this.applyRoom(FADE.mixSwap);
 
     if (next.length === 0) {
       this.cancelTimer();
       this.setState({ isPlaying: false, origin: null });
+      this.stopOutput(fadeOut);
     } else if (wasPlaying) {
       for (const layer of next) {
         const voice = this.spawnVoice(layer.soundId, 0);
-        voice.handle.play();
         this.rampVoice(voice, 1, FADE.mixSwap);
       }
     } else if (autoplay) {
       this.play();
     }
-    this.syncLeader();
+    this.syncNowPlaying();
   }
 
   /** Restores a previous session without making a sound. */
-  restore(snapshot: Pick<EngineState, 'layers' | 'masterVolume' | 'origin'>): void {
+  restore(snapshot: Pick<EngineState, 'layers' | 'masterVolume' | 'origin' | 'space'>): void {
     if (this.voices.length > 0 || this.state.layers.length > 0) return;
     const layers = normalizeLayers(snapshot.layers).layers;
     this.setState({
       layers,
       masterVolume: clampVolume(snapshot.masterVolume),
+      space: snapshot.space,
       origin: layers.length > 0 ? snapshot.origin : null,
     });
   }
 
-  /** Names the current layers (e.g. right after saving them) without touching playback. */
-  setOrigin(origin: Omit<MixOrigin, 'layers'> | null): void {
+  /** Names the current mix (e.g. right after saving it) without touching playback. */
+  setOrigin(origin: Omit<MixOrigin, 'layers' | 'space'> | null): void {
     if (this.state.layers.length === 0) return;
-    this.setState({ origin: origin && { ...origin, layers: this.state.layers } });
-    this.syncLeader();
+    this.setState({
+      origin: origin && { ...origin, layers: this.state.layers, space: this.state.space },
+    });
+    this.syncNowPlaying();
   }
 
   clear(): void {
     this.cancelTimer();
+    const fadeMs = this.state.isPlaying ? FADE.clear : 0;
     for (const voice of this.voices.filter((v) => !v.dying)) {
-      this.killVoice(voice, this.layerVolume(voice.soundId), this.state.isPlaying ? FADE.clear : 0);
+      this.killVoice(voice, this.layerVolume(voice.soundId), fadeMs);
     }
     this.setState({ layers: [], origin: null, isPlaying: false });
-    this.syncLeader();
+    this.stopOutput(fadeMs);
+    this.syncNowPlaying();
   }
 
   // --- transport ---------------------------------------------------------------------------
@@ -256,19 +305,19 @@ export class MixEngine {
     if (this.timerFading) this.cancelTimer();
     void this.backend.prepareSession().catch(() => undefined);
 
+    this.applyRoom(0);
     this.reconcileVoices();
     this.setState({ isPlaying: true });
-    for (const voice of this.voices) {
-      if (!voice.dying) voice.handle.play();
-    }
+    this.backend.setRunning(true);
     this.rampGlobal(1, FADE.play);
-    this.syncLeader();
+    this.syncNowPlaying();
   }
 
   pause(): void {
     if (!this.state.isPlaying) return;
     this.setState({ isPlaying: false });
-    this.rampGlobal(0, FADE.pause, () => this.pauseVoices());
+    this.stopOutput(FADE.pause);
+    this.syncNowPlaying();
   }
 
   togglePlayback(): void {
@@ -314,13 +363,14 @@ export class MixEngine {
     this.setState({ timer: null });
     if (this.state.isPlaying) {
       this.setState({ isPlaying: false });
-      this.rampGlobal(0, 0, () => this.pauseVoices());
+      this.stopOutput(0);
+      this.syncNowPlaying();
     }
   }
 
   // --- lifecycle ---------------------------------------------------------------------------
 
-  /** Stops everything and frees players. For tests and hot reload. */
+  /** Stops everything and frees voices. For tests and hot reload. */
   dispose(): void {
     this.cancelTimer();
     if (this.ticker) clearInterval(this.ticker);
@@ -328,7 +378,9 @@ export class MixEngine {
     this.ramps.clear();
     for (const voice of this.voices) this.releaseVoice(voice);
     this.voices = [];
-    this.leader = null;
+    this.unsubscribeTransport();
+    this.backend.setRunning(false);
+    this.backend.setNowPlaying(null, false);
   }
 
   // --- internals ---------------------------------------------------------------------------
@@ -337,8 +389,24 @@ export class MixEngine {
     this.store.setState(patch);
   }
 
+  /** Fades everything out, then freezes the output so nothing runs while silent. */
+  private stopOutput(fadeMs: number): void {
+    this.rampGlobal(0, fadeMs, () => this.backend.setRunning(false));
+  }
+
+  private onTransportRequest(request: TransportRequest): void {
+    if (request === 'play') this.play();
+    else this.pause();
+  }
+
   private hasLayer(soundId: SoundId): boolean {
     return this.state.layers.some((layer) => layer.soundId === soundId);
+  }
+
+  private updateLayer(soundId: SoundId, update: (layer: MixLayer) => MixLayer): void {
+    this.setState({
+      layers: this.state.layers.map((layer) => (layer.soundId === soundId ? update(layer) : layer)),
+    });
   }
 
   private layerVolume(soundId: SoundId): number {
@@ -349,6 +417,15 @@ export class MixEngine {
     return this.voices.find((voice) => voice.soundId === soundId && !voice.dying);
   }
 
+  private acousticsOf(soundId: SoundId): VoiceAcoustics {
+    const layer = this.state.layers.find((l) => l.soundId === soundId);
+    return voiceAcoustics({
+      placement: placementOf(layer ?? { soundId }),
+      spread: getSound(soundId).space.spread,
+      space: this.state.space,
+    });
+  }
+
   /** Creates voices for layers that have none (layers can exist without voices after restore). */
   private reconcileVoices(): void {
     for (const layer of this.state.layers) {
@@ -357,7 +434,7 @@ export class MixEngine {
   }
 
   private spawnVoice(soundId: SoundId, fade: number): Voice {
-    const handle = this.backend.createPlayer(soundId);
+    const handle = this.backend.createVoice(soundId);
     const voice: Voice = {
       id: this.nextVoiceId++,
       soundId,
@@ -365,34 +442,23 @@ export class MixEngine {
       fade,
       dying: false,
       frozenVolume: 0,
-      reportedPlaying: false,
-      unsubscribe: () => undefined,
     };
-    voice.unsubscribe = handle.onPlayingChange((playing) => this.onReport(voice, playing));
     this.voices.push(voice);
-    this.applyVoice(voice);
+    handle.setAcoustics(this.acousticsOf(soundId), 0);
+    this.applyGain(voice);
     return voice;
   }
 
   private killVoice(voice: Voice, volume: number, fadeMs: number): void {
     voice.dying = true;
     voice.frozenVolume = volume;
-    if (voice === this.leader) {
-      voice.handle.setNowPlaying(null);
-      this.leader = null;
-    }
     this.rampVoice(voice, 0, fadeMs, () => this.releaseVoice(voice));
   }
 
   private releaseVoice(voice: Voice): void {
     this.ramps.delete(`voice:${voice.id}`);
-    voice.unsubscribe();
     voice.handle.release();
     this.voices = this.voices.filter((v) => v !== voice);
-  }
-
-  private pauseVoices(): void {
-    for (const voice of this.voices) voice.handle.pause();
   }
 
   private gainOf(voice: Voice): number {
@@ -400,12 +466,31 @@ export class MixEngine {
     return loudness(user * this.state.masterVolume) * voice.fade * this.globalFade;
   }
 
-  private applyVoice(voice: Voice): void {
-    voice.handle.setVolume(this.gainOf(voice));
+  private applyGain(voice: Voice): void {
+    voice.handle.setGain(this.gainOf(voice));
   }
 
-  private applyAll(): void {
-    for (const voice of this.voices) this.applyVoice(voice);
+  private applyAllGains(): void {
+    for (const voice of this.voices) this.applyGain(voice);
+  }
+
+  /** Re-renders where every live sound is heard. Dying voices keep their last place. */
+  private applyAcoustics(rampMs: number): void {
+    for (const voice of this.voices) {
+      if (!voice.dying) voice.handle.setAcoustics(this.acousticsOf(voice.soundId), rampMs);
+    }
+  }
+
+  private applyRoom(rampMs: number): void {
+    const room = roomFor(this.state.space);
+    if (room === this.room) return;
+    this.room = room;
+    this.backend.setRoom(room, rampMs);
+  }
+
+  private syncNowPlaying(): void {
+    if (this.state.layers.length === 0) this.backend.setNowPlaying(null, false);
+    else this.backend.setNowPlaying(this.describe(this.state), this.state.isPlaying);
   }
 
   private rampVoice(voice: Voice, to: number, duration: number, done?: () => void): void {
@@ -417,7 +502,7 @@ export class MixEngine {
       duration,
       (value) => {
         voice.fade = value;
-        this.applyVoice(voice);
+        this.applyGain(voice);
       },
       done,
     );
@@ -431,7 +516,7 @@ export class MixEngine {
       duration,
       (value) => {
         this.globalFade = value;
-        this.applyAll();
+        this.applyAllGains();
       },
       done,
     );
@@ -470,32 +555,6 @@ export class MixEngine {
     if (this.ramps.size === 0 && this.ticker) {
       clearInterval(this.ticker);
       this.ticker = null;
-    }
-  }
-
-  /** Gives the lock-screen controls to the first layer's voice and keeps its text current. */
-  private syncLeader(): void {
-    const first = this.state.layers[0];
-    const next = first ? (this.liveVoice(first.soundId) ?? null) : null;
-    if (next !== this.leader) this.leader?.handle.setNowPlaying(null);
-    this.leader = next;
-    next?.handle.setNowPlaying(this.describe(this.state));
-  }
-
-  private onReport(voice: Voice, playing: boolean): void {
-    if (voice.reportedPlaying === playing) return;
-    voice.reportedPlaying = playing;
-    if (voice !== this.leader || voice.dying) return;
-
-    if (!playing && this.state.isPlaying) {
-      // Paused from outside (lock screen, headphones, interruption): follow with the whole mix.
-      this.ramps.delete('global');
-      this.globalFade = 0;
-      this.setState({ isPlaying: false });
-      this.applyAll();
-      this.pauseVoices();
-    } else if (playing && !this.state.isPlaying) {
-      this.play();
     }
   }
 }

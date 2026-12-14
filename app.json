@@ -33,16 +33,20 @@
           "imageWidth": 120
         }
       ],
-      [
-        "expo-audio",
-        {
-          "enableBackgroundPlayback": true,
-          "microphonePermission": false,
-          "recordAudioAndroid": false
-        }
-      ],
       "expo-localization",
-      "expo-asset"
+      "expo-asset",
+      [
+        "react-native-audio-api",
+        {
+          "iosBackgroundMode": true,
+          "androidForegroundService": true,
+          "androidFSTypes": ["mediaPlayback"],
+          "androidPermissions": [
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -23,10 +23,10 @@ export function NowPlayingDock() {
   const origin = useEngine((state) => state.origin);
   const isPlaying = useEngine((state) => state.isPlaying);
   const timer = useEngine((state) => state.timer);
+  const edited = useEngine(isEdited);
 
   if (layers.length === 0) return null;
 
-  const edited = isEdited({ layers, origin });
   const title = origin
     ? `${origin.name}${edited ? ` · ${t.dock.edited}` : ''}`
     : t.dock.sounds(layers.length);

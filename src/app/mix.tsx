@@ -21,7 +21,7 @@ function goHome() {
   else router.replace('/');
 }
 
-/** Opened from a share link: renoise://mix?s=rain:70,fireplace:35&n=… */
+/** Opened from a share link: renoise://mix?s=rain:70,fireplace:35:-30:22&sp=house-in&n=… */
 export default function SharedMixScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
@@ -83,12 +83,11 @@ export default function SharedMixScreen() {
         tone="primary"
         onPress={() => {
           haptics.light();
-          engine.loadMix(decoded.layers, {
-            kind: 'shared',
-            id: null,
-            name,
-            layers: decoded.layers,
-          });
+          engine.loadMix(
+            decoded.layers,
+            { kind: 'shared', id: null, name },
+            { space: decoded.space },
+          );
           goHome();
         }}
       />
@@ -97,7 +96,7 @@ export default function SharedMixScreen() {
         icon={saved ? 'check' : 'content-save-outline'}
         disabled={saved}
         onPress={() => {
-          if (useLibrary.getState().save(name, decoded.layers)) {
+          if (useLibrary.getState().save(name, decoded.layers, decoded.space)) {
             haptics.selection();
             setSaved(true);
           }

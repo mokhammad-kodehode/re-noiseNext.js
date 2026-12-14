@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { describeMix, engine, type MixOrigin } from '@/audio';
 import type { MixLayer, SavedMix } from '@/domain/mix';
 import { PRESETS, type Preset } from '@/domain/presets';
+import type { SpaceState } from '@/domain/scenes';
 import { getSound } from '@/domain/sounds';
 import { t } from '@/i18n';
 import { useLibrary } from '@/state/library';
@@ -21,9 +22,13 @@ const MAX_WIDTH = 760;
 const PADDING = space(5);
 const GAP = space(3);
 
-function play(layers: readonly MixLayer[], origin: Omit<MixOrigin, 'layers'>) {
+function play(
+  layers: readonly MixLayer[],
+  space: SpaceState,
+  origin: Omit<MixOrigin, 'layers' | 'space'>,
+) {
   haptics.light();
-  engine.loadMix(layers, { ...origin, layers });
+  engine.loadMix(layers, origin, { space });
   if (router.canGoBack()) router.back();
   else router.replace('/');
 }
@@ -70,8 +75,10 @@ export default function LibraryScreen() {
                 <SavedMixRow
                   key={mix.id}
                   mix={mix}
-                  onPlay={() => play(mix.layers, { kind: 'saved', id: mix.id, name: mix.name })}
-                  onShare={() => shareMix(mix.layers, mix.name)}
+                  onPlay={() =>
+                    play(mix.layers, mix.space, { kind: 'saved', id: mix.id, name: mix.name })
+                  }
+                  onShare={() => shareMix(mix.layers, mix.space, mix.name)}
                   onDelete={() => {
                     haptics.light();
                     setRemoved(useLibrary.getState().remove(mix.id));
@@ -91,7 +98,7 @@ export default function LibraryScreen() {
                 preset={preset}
                 width={cardWidth}
                 onPress={() =>
-                  play(preset.layers, {
+                  play(preset.layers, preset.space, {
                     kind: 'preset',
                     id: preset.id,
                     name: t.presets[preset.id].name,

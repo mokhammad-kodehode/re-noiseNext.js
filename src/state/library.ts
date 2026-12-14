@@ -10,10 +10,11 @@ import {
   type MixLayer,
   type SavedMix,
 } from '@/domain/mix';
+import type { SpaceState } from '@/domain/scenes';
 
 type LibraryState = {
   mixes: SavedMix[];
-  save: (name: string, layers: readonly MixLayer[]) => SavedMix | null;
+  save: (name: string, layers: readonly MixLayer[], space: SpaceState) => SavedMix | null;
   remove: (id: string) => { mix: SavedMix; index: number } | null;
   /** Puts a removed mix back where it was (undo). */
   restore: (mix: SavedMix, index: number) => void;
@@ -23,7 +24,7 @@ export const useLibrary = create<LibraryState>()(
   persist(
     (set, get) => ({
       mixes: [],
-      save(name, layers) {
+      save(name, layers, space) {
         const cleanName = normalizeMixName(name);
         const { layers: cleanLayers } = normalizeLayers(layers);
         if (!cleanName || cleanLayers.length === 0) return null;
@@ -31,6 +32,7 @@ export const useLibrary = create<LibraryState>()(
           id: createId(),
           name: cleanName,
           layers: cleanLayers,
+          space,
           createdAt: Date.now(),
         };
         set({ mixes: [mix, ...get().mixes] });
