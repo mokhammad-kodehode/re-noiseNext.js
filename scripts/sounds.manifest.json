@@ -1,0 +1,48 @@
+{
+  "$comment": "Input for scripts/build-sounds.mjs. `source` is a file name under public/sounds/ in the original project (git ref master). `generate` synthesizes noise instead. Optional per sound: start (s), length (loop length, s), crossfade (s, 0 = use the cut as is), gainDb (offset from the target loudness), mono (true = downmix).",
+  "defaults": {
+    "length": 60,
+    "crossfade": 3,
+    "targetLufs": -24,
+    "maxTruePeak": -1.5,
+    "sampleRate": 44100,
+    "bitrateStereo": "96k",
+    "bitrateMono": "64k"
+  },
+  "sounds": [
+    { "id": "rain", "source": "rain.wav" },
+    { "id": "rain-heavy", "source": "rain3.wav" },
+    { "id": "rain-umbrella", "source": "rain2.wav" },
+    { "id": "thunderstorm", "source": "thunderstorm.wav" },
+    { "id": "thunder", "source": "thunder.wav", "gainDb": -2 },
+    { "id": "thunder-crack", "source": "thunder2.wav", "gainDb": -3 },
+
+    { "id": "fireplace", "source": "bonfire.wav" },
+    { "id": "bonfire", "source": "bonfire2.wav" },
+    { "id": "campfire", "source": "campfire.wav" },
+    { "id": "magma", "source": "magma.mp3", "gainDb": -2 },
+    { "id": "volcano", "source": "vulkan.mp3", "gainDb": -2 },
+
+    { "id": "sea", "source": "sea.wav" },
+    { "id": "beach", "source": "beach.wav" },
+    { "id": "river", "source": "river.wav" },
+
+    { "id": "wind", "source": "windstorm.wav" },
+    { "id": "wind-cold", "source": "windcold.mp3" },
+
+    { "id": "forest", "source": "forest.wav" },
+    { "id": "night", "source": "night.wav" },
+    { "id": "birds", "source": "birds.wav", "gainDb": -3 },
+    { "id": "owl", "source": "Sova.mp3", "gainDb": -4, "mono": true },
+    { "id": "cat", "source": "cat.wav", "crossfade": 1, "gainDb": -3 },
+    { "id": "dog", "source": "dog.wav", "gainDb": -6 },
+
+    { "id": "city", "source": "city.wav" },
+    { "id": "park", "source": "Citypark.wav" },
+    { "id": "clock", "source": "clock.wav", "crossfade": 0, "gainDb": -8 },
+
+    { "id": "white-noise", "generate": "white", "length": 30, "gainDb": -4 },
+    { "id": "pink-noise", "generate": "pink", "length": 30, "gainDb": -3 },
+    { "id": "brown-noise", "generate": "brown", "length": 30 }
+  ]
+}
