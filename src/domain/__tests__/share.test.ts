@@ -1,6 +1,7 @@
 import { MAX_LAYERS } from '../mix';
 import { DEFAULT_SPACE } from '../scenes';
 import { decodeMix, encodeMix } from '../share';
+import { defaultPlacement } from '../space';
 
 describe('share links', () => {
   it('round-trips a mix with a name', () => {
@@ -100,9 +101,8 @@ describe('share links', () => {
 
   it('leaves sounds in their default place out of the link', () => {
     const fireplace = { soundId: 'fireplace', volume: 0.5 } as const;
-    expect(encodeMix([{ ...fireplace, placement: { azimuth: -30, distance: 0.22 } }]).s).toBe(
-      'fireplace:50',
-    );
+    const home = defaultPlacement('fireplace');
+    expect(encodeMix([{ ...fireplace, placement: home }]).s).toBe('fireplace:50');
   });
 
   it('writes inside and outside only for scenes with walls', () => {

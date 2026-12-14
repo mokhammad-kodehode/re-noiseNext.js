@@ -1,5 +1,5 @@
 import { SCENES, type ReverbSpec, type Room, type SpaceState } from './scenes';
-import { clampDistance, type Placement } from './space';
+import { clampDistance, placementToPoint, type Placement } from './space';
 
 /**
  * How one sound should be heard, given where it is and where the listener is. The audio backend
@@ -42,6 +42,10 @@ const REAR_CUTOFF_LOSS = 0.45;
 const REAR_DB = -1.5;
 /** Through walls a sound loses most of its direction. */
 const THROUGH_WALL_PAN = 0.6;
+/** Outside, the listener stands this far beyond the walls, facing them. */
+const OUTSIDE_GAP = 0.15;
+/** Sounds on the far side of the map can be a little farther than 1 from a listener outside. */
+const MAX_HEARD_DISTANCE = 1.5;
 
 export function dbToGain(db: number): number {
   return Math.pow(10, db / 20);
@@ -65,15 +69,47 @@ export function isBehindWalls(space: SpaceState, placement: Placement): boolean 
   return walls !== null && isIndoors(space, placement) !== space.inside;
 }
 
+/**
+ * Where the listener stands on the map. Placements are measured from the middle of the map, which
+ * is also the middle of the scene's walls. Inside (or with no walls) the listener is there; outside
+ * they stand just beyond the walls, below the middle, facing the building.
+ */
+export function listenerPoint(space: SpaceState): { x: number; y: number } {
+  const walls = SCENES[space.scene].walls;
+  if (!walls || space.inside) return { x: 0, y: 0 };
+  return { x: 0, y: -(walls.radius + OUTSIDE_GAP) };
+}
+
+/**
+ * A placement as the listener hears it: direction and distance from where they stand. Sounds that
+ * are all around (rain, wind) surround the listener wherever they stand, so the wider a sound,
+ * the more it keeps its own distance.
+ */
+export function heardFrom(space: SpaceState, placement: Placement, spread = 0): Placement {
+  const own = clampDistance(placement.distance);
+  const listener = listenerPoint(space);
+  if (listener.y === 0) return { azimuth: placement.azimuth, distance: own };
+  const { x, y } = placementToPoint({ azimuth: placement.azimuth, distance: own });
+  const dx = x - listener.x;
+  const dy = y - listener.y;
+  const width = Math.min(1, Math.max(0, spread));
+  const fromListener = Math.min(MAX_HEARD_DISTANCE, Math.hypot(dx, dy));
+  return {
+    azimuth: (Math.atan2(dx, dy) * 180) / Math.PI,
+    distance: own * width + fromListener * (1 - width),
+  };
+}
+
 export function voiceAcoustics(input: {
   readonly placement: Placement;
   /** 0 = point source, 1 = all around (see SpatialTraits.spread). */
   readonly spread: number;
   readonly space: SpaceState;
 }): VoiceAcoustics {
-  const distance = clampDistance(input.placement.distance);
+  const heard = heardFrom(input.space, input.placement, input.spread);
+  const distance = heard.distance;
   const point = 1 - Math.min(1, Math.max(0, input.spread));
-  const radians = (input.placement.azimuth * Math.PI) / 180;
+  const radians = (heard.azimuth * Math.PI) / 180;
   const rear = Math.max(0, -Math.cos(radians)) * point;
 
   let gainDb = NEAR_DB + (FAR_DB - NEAR_DB) * distance + REAR_DB * rear;

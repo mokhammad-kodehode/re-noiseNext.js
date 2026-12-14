@@ -2,7 +2,9 @@ import {
   dbToGain,
   FLAT_ACOUSTICS,
   generateImpulse,
+  heardFrom,
   isBehindWalls,
+  listenerPoint,
   MAX_CUTOFF_HZ,
   roomFor,
   voiceAcoustics,
@@ -107,5 +109,44 @@ describe('generateImpulse', () => {
     expect(rms(80, 480)).toBeGreaterThan(rms(3680, 4080) * 100);
     expect(generateImpulse(spec, rate)[0]).toEqual(left);
     expect(generateImpulse(spec, rate)[1]).not.toEqual(left);
+  });
+});
+
+describe('listening from outside', () => {
+  it('puts the listener just beyond the walls, facing them', () => {
+    expect(listenerPoint(inHouse)).toEqual({ x: 0, y: 0 });
+    expect(listenerPoint({ scene: 'open', inside: false })).toEqual({ x: 0, y: 0 });
+    expect(listenerPoint(outsideHouse).y).toBeCloseTo(-(SCENES.house.walls!.radius + 0.15));
+  });
+
+  it('measures direction and distance from where the listener stands', () => {
+    // The middle of the house is straight ahead.
+    const middle = heardFrom(outsideHouse, { azimuth: 0, distance: 0 });
+    expect(middle.azimuth).toBeCloseTo(0);
+    expect(middle.distance).toBeCloseTo(0.6);
+    // Something at the bottom edge of the map is behind them.
+    expect(Math.abs(heardFrom(outsideHouse, { azimuth: 180, distance: 1 }).azimuth)).toBeCloseTo(
+      180,
+    );
+    // Something to the right of the house is ahead and to the right.
+    const right = heardFrom(outsideHouse, { azimuth: 90, distance: 0.8 });
+    expect(right.azimuth).toBeGreaterThan(45);
+    expect(right.azimuth).toBeLessThan(90);
+    expect(heardFrom(inHouse, { azimuth: 90, distance: 0.8 })).toEqual({
+      azimuth: 90,
+      distance: 0.8,
+    });
+  });
+
+  it('hears a fire inside the house ahead and muffled', () => {
+    const fire = point(-30, 0.25, outsideHouse, 0.15);
+    expect(Math.abs(fire.pan)).toBeLessThan(0.2);
+    expect(fire.cutoffHz).toBe(SCENES.house.walls!.cutoffHz);
+  });
+
+  it('keeps rain all around a listener who steps outside', () => {
+    const rain = (space: SpaceState) => point(0, 0.72, space, 1);
+    expect(rain(outsideHouse).gain).toBeCloseTo(rain(open).gain);
+    expect(rain(outsideHouse).cutoffHz).toBeCloseTo(rain(open).cutoffHz);
   });
 });

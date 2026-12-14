@@ -8,7 +8,10 @@ export type CategoryId = (typeof CATEGORY_IDS)[number];
 
 /** Where a sound sits by default, and how it spreads, in the 3D space around the listener. */
 export type SpatialTraits = {
-  /** Degrees clockwise from straight ahead: 0 front, 90 right, ±180 behind, -90 left. */
+  /**
+   * Degrees clockwise from straight ahead: 0 front, 90 right, ±180 behind, -90 left. Sounds that
+   * are all around barely depend on it; theirs only keeps them apart on the map.
+   */
   readonly azimuth: number;
   /** 0 = right next to you, 1 = far away. */
   readonly distance: number;
@@ -45,7 +48,7 @@ export const SOUNDS = [
     category: 'rain',
     icon: 'weather-pouring',
     color: '#5B8CFF',
-    space: { azimuth: 0, distance: 0.7, spread: 1 },
+    space: { azimuth: 20, distance: 0.7, spread: 1 },
   },
   {
     id: 'rain-umbrella',
@@ -59,7 +62,7 @@ export const SOUNDS = [
     category: 'rain',
     icon: 'weather-lightning-rainy',
     color: '#7B7CFF',
-    space: { azimuth: 0, distance: 0.8, spread: 0.9 },
+    space: { azimuth: -20, distance: 0.8, spread: 0.9 },
   },
   {
     id: 'thunder',
@@ -81,7 +84,7 @@ export const SOUNDS = [
     category: 'fire',
     icon: 'fireplace',
     color: '#FF9F5A',
-    space: { azimuth: -30, distance: 0.22, spread: 0.15 },
+    space: { azimuth: -30, distance: 0.25, spread: 0.15 },
   },
   {
     id: 'bonfire',
@@ -139,14 +142,14 @@ export const SOUNDS = [
     category: 'wind',
     icon: 'weather-windy',
     color: '#B8C4D9',
-    space: { azimuth: 0, distance: 0.7, spread: 1 },
+    space: { azimuth: -110, distance: 0.7, spread: 1 },
   },
   {
     id: 'wind-cold',
     category: 'wind',
     icon: 'snowflake',
     color: '#CFE3F5',
-    space: { azimuth: 0, distance: 0.72, spread: 1 },
+    space: { azimuth: 110, distance: 0.72, spread: 1 },
   },
 
   {
@@ -154,14 +157,14 @@ export const SOUNDS = [
     category: 'nature',
     icon: 'pine-tree',
     color: '#5FCB8A',
-    space: { azimuth: 0, distance: 0.75, spread: 1 },
+    space: { azimuth: 180, distance: 0.75, spread: 1 },
   },
   {
     id: 'night',
     category: 'nature',
     icon: 'weather-night',
     color: '#7F8CD9',
-    space: { azimuth: 0, distance: 0.8, spread: 1 },
+    space: { azimuth: 160, distance: 0.8, spread: 1 },
   },
   {
     id: 'birds',
@@ -182,7 +185,7 @@ export const SOUNDS = [
     category: 'nature',
     icon: 'cat',
     color: '#F2B5C9',
-    space: { azimuth: 65, distance: 0.14, spread: 0.1 },
+    space: { azimuth: 65, distance: 0.24, spread: 0.1 },
   },
   {
     id: 'dog',
@@ -197,14 +200,14 @@ export const SOUNDS = [
     category: 'city',
     icon: 'city',
     color: '#F2C46D',
-    space: { azimuth: 0, distance: 0.85, spread: 0.9 },
+    space: { azimuth: 135, distance: 0.85, spread: 0.9 },
   },
   {
     id: 'park',
     category: 'city',
     icon: 'bench',
     color: '#A6D96A',
-    space: { azimuth: 0, distance: 0.7, spread: 0.8 },
+    space: { azimuth: -135, distance: 0.7, spread: 0.8 },
   },
   {
     id: 'clock',
@@ -219,21 +222,21 @@ export const SOUNDS = [
     category: 'noise',
     icon: 'waveform',
     color: '#F4F1EA',
-    space: { azimuth: 0, distance: 0.12, spread: 1 },
+    space: { azimuth: 0, distance: 0.25, spread: 1 },
   },
   {
     id: 'pink-noise',
     category: 'noise',
     icon: 'sine-wave',
     color: '#FF9EC4',
-    space: { azimuth: 0, distance: 0.12, spread: 1 },
+    space: { azimuth: 120, distance: 0.25, spread: 1 },
   },
   {
     id: 'brown-noise',
     category: 'noise',
     icon: 'wave-undercurrent',
     color: '#B07A55',
-    space: { azimuth: 0, distance: 0.12, spread: 1 },
+    space: { azimuth: -120, distance: 0.25, spread: 1 },
   },
 ] as const satisfies readonly SoundDefinition[];
 
