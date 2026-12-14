@@ -1,0 +1,33 @@
+import type { SoundId } from '@/domain/sounds';
+
+/** Bundled loops, built by scripts/build-sounds.mjs. Metro needs literal require() calls. */
+export const SOUND_SOURCES: Record<SoundId, number> = {
+  rain: require('@/assets/sounds/rain.m4a'),
+  'rain-heavy': require('@/assets/sounds/rain-heavy.m4a'),
+  'rain-umbrella': require('@/assets/sounds/rain-umbrella.m4a'),
+  thunderstorm: require('@/assets/sounds/thunderstorm.m4a'),
+  thunder: require('@/assets/sounds/thunder.m4a'),
+  'thunder-crack': require('@/assets/sounds/thunder-crack.m4a'),
+  fireplace: require('@/assets/sounds/fireplace.m4a'),
+  bonfire: require('@/assets/sounds/bonfire.m4a'),
+  campfire: require('@/assets/sounds/campfire.m4a'),
+  magma: require('@/assets/sounds/magma.m4a'),
+  volcano: require('@/assets/sounds/volcano.m4a'),
+  sea: require('@/assets/sounds/sea.m4a'),
+  beach: require('@/assets/sounds/beach.m4a'),
+  river: require('@/assets/sounds/river.m4a'),
+  wind: require('@/assets/sounds/wind.m4a'),
+  'wind-cold': require('@/assets/sounds/wind-cold.m4a'),
+  forest: require('@/assets/sounds/forest.m4a'),
+  night: require('@/assets/sounds/night.m4a'),
+  birds: require('@/assets/sounds/birds.m4a'),
+  owl: require('@/assets/sounds/owl.m4a'),
+  cat: require('@/assets/sounds/cat.m4a'),
+  dog: require('@/assets/sounds/dog.m4a'),
+  city: require('@/assets/sounds/city.m4a'),
+  park: require('@/assets/sounds/park.m4a'),
+  clock: require('@/assets/sounds/clock.m4a'),
+  'white-noise': require('@/assets/sounds/white-noise.m4a'),
+  'pink-noise': require('@/assets/sounds/pink-noise.m4a'),
+  'brown-noise': require('@/assets/sounds/brown-noise.m4a'),
+};
