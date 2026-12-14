@@ -74,12 +74,20 @@ export default function MixerScreen() {
                 {t.mixer.subtitle}
               </AppText>
             </View>
-            <IconButton
-              icon="playlist-music"
-              label={t.mixer.openLibrary}
-              onPress={() => router.push('/library')}
-              testID="open-library"
-            />
+            <View style={styles.headerActions}>
+              <IconButton
+                icon="surround-sound"
+                label={t.space.open}
+                onPress={() => router.push('/space')}
+                testID="open-space"
+              />
+              <IconButton
+                icon="playlist-music"
+                label={t.mixer.openLibrary}
+                onPress={() => router.push('/library')}
+                testID="open-library"
+              />
+            </View>
           </View>
 
           <CategoryBar
@@ -128,6 +136,7 @@ const styles = StyleSheet.create({
     gap: space(3),
   },
   headerText: { flex: 1, gap: space(1.5) },
+  headerActions: { flexDirection: 'row', gap: space(2) },
   greeting: { marginTop: space(1) },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: PADDING },
   hint: { textAlign: 'center', paddingHorizontal: PADDING },

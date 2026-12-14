@@ -1,5 +1,6 @@
 import type { CategoryId, SoundId } from '@/domain/sounds';
 import type { PresetId } from '@/domain/presets';
+import type { SceneId } from '@/domain/scenes';
 
 const plural = (n: number, one: string, other: string) => `${n} ${n === 1 ? one : other}`;
 
@@ -76,8 +77,65 @@ export const en = {
     share: 'Share',
     clear: 'Clear',
     remove: (sound: string) => `Remove ${sound}`,
+    space: 'Space',
     volumeOf: (sound: string) => `${sound} volume`,
     empty: 'Nothing is playing yet. Tap a sound to start.',
+  },
+  space: {
+    title: 'Space',
+    subtitle: 'Drag sounds closer, farther or around you.',
+    open: 'Arrange sounds around you',
+    scenes: {
+      open: 'Open air',
+      house: 'House',
+      tent: 'Tent',
+      cave: 'Cave',
+    } satisfies Record<SceneId, string>,
+    sceneHints: {
+      open: 'Nothing stands between you and the sounds.',
+      house: 'Walls muffle whatever is on the other side.',
+      tent: 'Thin walls: almost everything gets through.',
+      cave: 'Stone walls and a long echo.',
+    } satisfies Record<SceneId, string>,
+    inside: 'Inside',
+    outside: 'Outside',
+    insideZone: {
+      open: '',
+      house: 'In the house',
+      tent: 'In the tent',
+      cave: 'In the cave',
+    } satisfies Record<SceneId, string>,
+    outsideZone: 'Outside',
+    you: 'You',
+    ahead: 'Ahead',
+    youAre: (side: string) => `You are: ${side.toLowerCase()}`,
+    directions: [
+      'ahead',
+      'ahead and right',
+      'to the right',
+      'behind, right',
+      'behind',
+      'behind, left',
+      'to the left',
+      'ahead and left',
+    ],
+    allAround: 'all around',
+    near: 'close',
+    middle: 'not far',
+    far: 'far away',
+    place: (sound: string, where: string) => `${sound}: ${where}`,
+    closer: 'Closer',
+    farther: 'Farther',
+    left: 'Move left',
+    right: 'Move right',
+    hint: 'Drag a sound to move it.',
+    reset: 'Reset places',
+    headphones: 'Best with headphones',
+    flat: 'Expo Go plays a flat mix. 3D sound works in the browser and in an app build.',
+    empty: 'Add a few sounds first, then place them around you.',
+    toSounds: 'Choose sounds',
+    summary: (scene: string, side: string | null) =>
+      side ? `${scene} · ${side.toLowerCase()}` : scene,
   },
   timer: {
     title: 'Sleep timer',

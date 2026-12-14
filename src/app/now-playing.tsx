@@ -1,7 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { engine, isEdited, useEngine } from '@/audio';
@@ -16,6 +16,7 @@ import { Slider } from '@/ui/components/slider';
 import { AppText } from '@/ui/components/text';
 import { haptics } from '@/ui/haptics';
 import { shareMix } from '@/ui/share-mix';
+import { describeSpace } from '@/ui/space-text';
 import { colors, fonts, radii, space, withAlpha } from '@/ui/theme';
 
 export default function NowPlayingSheet() {
@@ -80,6 +81,26 @@ export default function NowPlayingSheet() {
           <MaterialCommunityIcons name="volume-high" size={20} color={colors.textMuted} />
         </View>
       </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t.nowPlaying.space}: ${describeSpace(mixSpace)}`}
+        accessibilityHint={t.space.open}
+        onPress={() => router.push('/space')}
+        style={({ pressed }) => [styles.card, styles.spaceRow, pressed && styles.pressed]}
+        testID="open-space-card"
+      >
+        <View style={[styles.chip, { backgroundColor: withAlpha(colors.accent, 0.14) }]}>
+          <MaterialCommunityIcons name="surround-sound" size={20} color={colors.accent} />
+        </View>
+        <View style={styles.flex}>
+          <AppText variant="label">{t.nowPlaying.space}</AppText>
+          <AppText variant="caption" tone="muted" numberOfLines={1}>
+            {describeSpace(mixSpace)}
+          </AppText>
+        </View>
+        <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
+      </Pressable>
 
       <View style={styles.card}>
         {layers.map((layer) => {
@@ -174,6 +195,8 @@ const styles = StyleSheet.create({
     gap: space(2),
   },
   masterRow: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
+  spaceRow: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
+  pressed: { opacity: 0.7 },
   layerRow: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
   chip: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },

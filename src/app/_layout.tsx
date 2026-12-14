@@ -88,6 +88,9 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen name="mix" options={{ presentation: 'modal' }} />
+          {/* Full screen: dragging sounds must not fight a sheet's swipe-to-close, and it opens
+              above the now-playing sheet too. */}
+          <Stack.Screen name="space" options={{ presentation: 'fullScreenModal' }} />
         </Stack>
       </ThemeProvider>
     </GestureHandlerRootView>

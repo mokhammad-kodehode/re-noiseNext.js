@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { engine } from '@/audio';
+import { SCENES } from '@/domain/scenes';
 import { decodeMix } from '@/domain/share';
 import { getSound } from '@/domain/sounds';
 import { t } from '@/i18n';
@@ -14,6 +15,7 @@ import { LayerDots } from '@/ui/components/layer-dots';
 import { SheetHeader } from '@/ui/components/sheet-header';
 import { AppText } from '@/ui/components/text';
 import { haptics } from '@/ui/haptics';
+import { describeSpace } from '@/ui/space-text';
 import { colors, radii, space, withAlpha } from '@/ui/theme';
 
 function goHome() {
@@ -52,6 +54,16 @@ export default function SharedMixScreen() {
     >
       <SheetHeader title={name} subtitle={t.shared.title} closeLabel={t.shared.home} />
       <LayerDots layers={decoded.layers} size={44} max={5} ring={colors.bg} />
+      <View style={styles.row}>
+        <MaterialCommunityIcons
+          name={SCENES[decoded.space.scene].icon}
+          size={18}
+          color={colors.textMuted}
+        />
+        <AppText variant="caption" tone="muted">
+          {describeSpace(decoded.space)}
+        </AppText>
+      </View>
 
       <View style={styles.card}>
         {decoded.layers.map((layer) => {
